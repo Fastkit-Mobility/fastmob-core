@@ -34,8 +34,8 @@ Per-user measures (`measures::individual`):
 
 Elsewhere:
 
-- `preprocessing::stay_locations_rs`, an older stay detector (use `preprocessing::stay_locations`),
-  and `preprocessing::simplify::corridor::farthest_feasible_index`.
+- `preprocessing::stay_locations_rs`, the older function for detecting stays (use
+  `preprocessing::stay_locations`), and `preprocessing::simplify::corridor::farthest_feasible_index`.
 - `social::co_presence_network::contact_graph_metrics` and `ContactGraphMetrics`: call
   `local_clustering_coefficients` and `topological_overlaps`.
 - `models`: `model_distance_matrix_impl`, `model_truncated_power_law_samples`, `gravity_od_row_impl`
@@ -50,7 +50,7 @@ Elsewhere:
 - `filter_trajectory_indexed_impl` and the other indexed segment and keep-mask functions could
   write out of bounds (segfault) for an index past the end, and raced on a repeated index.
 - The range-based `*_trajectory_impl` functions gave two threads the same rows when ranges
-  overlapped; only debug builds checked.
+  overlapped. Only debug builds checked for overlaps.
 - The co-location time index was unsound on 32-bit x86.
 
 ### Behaviour changes
@@ -66,22 +66,25 @@ Input checks:
 - The `k_radius_of_gyration*` functions return an error for `k == 0` instead of a radius of 0.
 - `fit_visitation_law_impl` also returns the smallest and largest `rf` it used:
   `(eta, mu, r2, rf_min, rf_max)`.
-- The EPR, Ditras, GeoSim and STS-EPR simulators return an error for a starting location that is not a row of the
-  locations, instead of clamping it to the first or last one.
-- `markov_fit_indexed` returns an error for ends that are reversed or past the indices, instead of panicking.
+- The EPR, Ditras, GeoSim and STS-EPR simulators now return an error for a starting row position
+  outside the location table. Previously, they clamped the position to the first or last row.
+- `markov_fit_indexed` used to panic if the end offsets decreased or exceeded the length of the
+  index array. It now returns an error in those cases.
 
 Entropy:
 
 - Real entropy, and the predictability derived from it, now follow the Kontoyiannis estimator: a
   repeat has to occur entirely before the position it is counted at, and the last symbol is read.
-  Before, `[0, 0, 0, 0]` and `[0, 0, 0, 1]` both gave 1.14; they give 1.00 and 1.33. Most values
-  rise by a few percent. scikit-mobility differs where the stretch at a position reaches the end
+  The real entropy of `[0, 0, 0, 0]` and `[0, 0, 0, 1]` was 1.14 for both sequences. It is now
+  1.00 for the first and 1.33 for the second. Most values rise by a few percent.
+  scikit-mobility differs where the stretch at a position reaches the end
   of the data: it always treats it as a repeat.
 
 Simplification:
 
-- `max_distance` keeps every dropped point within its tolerance. It measured from a point after the
-  one it kept, so it could drop points well beyond it; it now keeps more points.
+- `max_distance` now measures from the last point it kept, so every dropped point is within the
+  tolerance of its replacement segment. The old code measured from the next point and could drop
+  points well outside the tolerance. The new code keeps more points.
 
 Home detection:
 
@@ -121,10 +124,12 @@ Other results:
 - `DailyMotifOptions::carry_over_previous_night` (off by default) and the
   `compute_daily_motifs_*_with_options` functions, to start a day where the previous night was
   spent.
-- Kernels that read rows already grouped by user without an index: the `measures::individual::try_presorted`
-  module (jump lengths, total and maximum distance, radius of gyration, mean square
-  displacement), which return `None` when a coordinate is not finite or time goes backwards, and
-  `uncorrelated_entropy_presorted_impl`.
+- The `measures::individual::try_presorted` kernels and `uncorrelated_entropy_presorted_impl` read
+  rows already grouped by user without an index. The `try_presorted` kernels return `None` for rows
+  that do not qualify. Jump lengths, total distance and maximum distance need finite coordinates
+  and time that never goes backwards within a user. Radius of gyration needs only finite
+  coordinates. Mean square displacement needs timestamps that are not null and never go backwards
+  within a user, and skips rows with null or non-finite coordinates.
 - Kernels that take one user code per row, for rows in any order:
   `radius_of_gyration_grouped_impl` and `number_of_visits_grouped_impl`.
 - `string_run_boundaries` and `grouped_string_run_boundaries`: the runs of equal values of a
@@ -146,12 +151,13 @@ Other results:
 - New `measures::fitting::distance_distribution`: the maximum-likelihood search for distance
   distributions, with a vectorised logarithm (`fearless_simd`) and individual values summed on
   several threads.
-- Location frequency, frequency and recency rank, number of locations, home location, k-radius of
-  gyration and the individual mobility network no longer hash every user into a table sized for
-  every row: a long user whose coordinates are mostly distinct, as in a GPS trace, is grouped by
-  sorting, on several threads, and the output columns of long users are built in parallel. The
-  results are the same. Where users revisit only a few places they can take up to about 2 ms per
-  million rows longer than before.
+- For users with many rows and mostly distinct coordinates, as in a GPS trace, the code now groups
+  rows by sorting coordinate keys across several threads. The old code sized a hash table for every
+  row of each user. This affects location frequency, frequency and recency rank, number of
+  locations, home location, k-radius of gyration and the individual mobility network. The code also
+  builds output columns for users with many rows in parallel. The results are the same. Where users
+  revisit only a few places, these measures can take up to about 2 ms per million rows longer than
+  before.
 - Douglas-Peucker, Chan-Chin and Imai-Iri use several threads within one long trajectory: the
   two sides of a split and the two walks run side by side, and the paths of the corridor methods
   are followed from several starts at once. The kept points are the same.
@@ -162,9 +168,9 @@ Other results:
   into the output columns. Long trajectories smooth about four times faster; the values are the
   same.
 - Real entropy and predictability read each sequence once into a suffix automaton instead of
-  comparing every pair of positions, so they take linear instead of quadratic time. (What they
-  return changed; see Behaviour changes.)
-- `radius_of_gyration_try_presorted_impl` measures distances with NumKong's SIMD Haversine (feature
-  `numkong`); latitudes past 90 degrees or longitudes past 360 keep the scalar formula. Each
-  user's centre of mass is still summed in row order, so that the radius of a user who barely
-  moves does not change.
+  comparing every pair of positions, so they take linear instead of quadratic time. See Behaviour
+  changes for the changes to their results.
+- `radius_of_gyration_try_presorted_impl` uses NumKong's SIMD Haversine with the `numkong` feature.
+  It uses the scalar formula for any block of points with a latitude outside ±90 degrees or a longitude
+  outside ±360 degrees. Each user's centre of mass is still summed in row order, so that the
+  radius of a user who barely moves does not change.

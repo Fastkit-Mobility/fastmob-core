@@ -3,10 +3,9 @@
 Low-level Rust compute kernels for mobility and trajectory analysis.
 
 `fastmob-core` powers the Python [`fastmob`](https://github.com/Fastkit-Mobility/fastmob)
-package and the higher-level `fastmob-rs` DataFrame API. It is suitable for
-Rust callers that own their columnar/slice-oriented data and want direct
-access to trajectory preparation, measures, models, networks, privacy, and
-social-analysis kernels.
+package and the higher-level `fastmob-rs` DataFrame API. Rust callers can pass
+their own data as columns or slices directly to the kernels for trajectory
+preparation, measures, models, networks, privacy, and social analysis.
 
 ## Installation
 
@@ -40,10 +39,9 @@ fastmob-core = { version = "0.4", default-features = false }
 ## API and compatibility
 
 This crate exposes low-level kernels over primitive slices and collections.
-Functions suffixed `_impl` are deliberate public entry points for bindings and
-advanced Rust callers; they are not private implementation details. Before
-1.0, compatibility follows Cargo's pre-1.0 semantic-versioning conventions,
-so a minor release may include breaking changes.
+Functions suffixed `_impl` are part of the public API for bindings and
+advanced Rust callers. Before 1.0, compatibility follows Cargo's pre-1.0
+semantic-versioning conventions, so a minor release may include breaking changes.
 
 ## License and provenance
 
