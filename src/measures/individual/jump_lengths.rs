@@ -13,6 +13,30 @@ use crate::utils::validate_indexed_coord_ends_u64;
 
 type JumpLengthsPresortedResult = Result<(Vec<usize>, Vec<usize>, Vec<f64>), String>;
 
+/// Jump lengths for contiguous groups without building an identity index.
+pub fn jump_lengths_presorted_impl(
+    latitudes: &[f64],
+    longitudes: &[f64],
+    ends: &[usize],
+) -> JumpLengthsPresortedResult {
+    crate::utils::validate_coord_ends(latitudes, longitudes, ends)?;
+    let mut count = 0;
+    let (starts, stops): (Vec<_>, Vec<_>) = (0..ends.len())
+        .map(|i| {
+            let start = count;
+            count += user_range(ends, i).len().saturating_sub(1);
+            (start, count)
+        })
+        .unzip();
+    let values = super::fill_per_user(&stops, |i, out| {
+        let rows = user_range(ends, i);
+        crate::utils::haversine::adjacent_haversine_distances_into_km(
+            latitudes, longitudes, rows.start, rows.end, out,
+        );
+    });
+    Ok((starts, stops, values))
+}
+
 /// Jump lengths in km of the rows `indices[start..end]`, skipping invalid points.
 ///
 /// # Panics

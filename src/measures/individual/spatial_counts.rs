@@ -91,6 +91,30 @@ pub fn number_of_locations_indexed_impl(
         .collect())
 }
 
+/// Count selected rows per group, excluding entries marked invalid.
+pub fn number_of_visits_indexed_impl(
+    n_values: usize,
+    indices: &[usize],
+    ends: &[usize],
+    valid_rows: Option<&[bool]>,
+) -> Result<Vec<u64>, String> {
+    validate_mask(valid_rows, n_values, "values")?;
+    crate::utils::validate_indexed_ends(n_values, indices, ends)?;
+    Ok((0..ends.len())
+        .map(|i| {
+            let start = if i == 0 { 0 } else { ends[i - 1] };
+            let end = ends[i];
+            match valid_rows {
+                None => (end - start) as u64,
+                Some(valid) => indices[start..end]
+                    .iter()
+                    .filter(|&&idx| valid[idx])
+                    .count() as u64,
+            }
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

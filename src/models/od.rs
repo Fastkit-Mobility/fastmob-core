@@ -83,19 +83,10 @@ impl<'a> CachedGravityOdRows<'a> {
     }
 }
 
-/// Scales `row` to sum to 1; an all-zero row becomes uniform.
-fn normalize_or_uniform(row: &mut [f64]) {
-    let total: f64 = row.iter().sum();
-    if total != 0.0 {
-        row.iter_mut().for_each(|v| *v /= total);
-    } else if !row.is_empty() {
-        row.fill(1.0 / row.len() as f64);
-    }
-}
-
 /// **Cumulative** destination probabilities from `origin` (the last entry is 1), ready for
 /// [`cdf_choice`](crate::models::shared::cdf_choice). The origin itself and non-finite scores
-/// weigh 0; if every weight is 0 the row is uniform.
+/// weigh 0; if every weight is 0, sample uniformly among other destinations.
+/// A single-location simulation can only stay in place.
 ///
 /// The relevance slices already include their exponents.
 pub fn gravity_od_row_seq(
@@ -107,19 +98,25 @@ pub fn gravity_od_row_seq(
     deterrence_type: &str,
     deterrence_arg: f64,
 ) -> Vec<f64> {
-    let n = lats.len();
-    let origin_power = rels_origin[origin];
-    let mut row: Vec<f64> = (0..n)
-        .map(|j| {
-            if j == origin {
-                return 0.0;
-            }
-            let d = haversine_km(lats[origin], lons[origin], lats[j], lons[j]);
-            let s = deterrence(d, deterrence_type, deterrence_arg) * rels_dest[j] * origin_power;
-            if s.is_finite() { s } else { 0.0 }
-        })
-        .collect();
-    normalize_or_uniform(&mut row);
+    let mut row = gravity_probabilities(
+        origin,
+        lats,
+        lons,
+        rels_dest,
+        rels_origin[origin],
+        deterrence_type,
+        deterrence_arg,
+    );
+    // Only sampling needs a fallback. The probability API agrees with
+    // the matrix and leaves rows without a usable destination at zero.
+    if row.iter().all(|&p| p == 0.0) {
+        if row.len() == 1 {
+            row[0] = 1.0;
+        } else {
+            row.fill(1.0 / (lats.len() - 1) as f64);
+            row[origin] = 0.0;
+        }
+    }
     let mut cumsum = 0.0;
     for value in &mut row {
         cumsum += *value;
@@ -231,4 +228,65 @@ pub fn gravity_matrix_impl(
     }
 
     Ok(matrix)
+}
+
+fn gravity_probabilities(
+    origin: usize,
+    lats: &[f64],
+    lons: &[f64],
+    rels_dest: &[f64],
+    origin_power: f64,
+    deterrence_type: &str,
+    deterrence_arg: f64,
+) -> Vec<f64> {
+    let n = lats.len();
+    let mut row: Vec<f64> = (0..n)
+        .map(|j| {
+            if j == origin {
+                return 0.0;
+            }
+            let d = haversine_km(lats[origin], lons[origin], lats[j], lons[j]);
+            let s = deterrence(d, deterrence_type, deterrence_arg) * rels_dest[j] * origin_power;
+            if s.is_finite() { s } else { 0.0 }
+        })
+        .collect();
+    let total: f64 = row.iter().sum();
+    if total != 0.0 {
+        row.iter_mut().for_each(|v| *v /= total);
+    } else {
+        row.fill(0.0);
+    }
+    row
+}
+
+/// Normalized destination probabilities for one origin, before cumulative sampling.
+pub fn gravity_od_row_impl(
+    origin: usize,
+    latitudes: &[f64],
+    longitudes: &[f64],
+    relevances: &[f64],
+    deterrence_type: &str,
+    deterrence_arg: f64,
+    origin_exp: f64,
+    destination_exp: f64,
+) -> Result<Vec<f64>, String> {
+    let n = validate_equal_lengths(&[
+        ("longitudes", longitudes.len()),
+        ("relevances", relevances.len()),
+        ("latitudes", latitudes.len()),
+    ])?;
+    if origin >= n {
+        return Err("origin must be within coordinate bounds".to_string());
+    }
+
+    let dest: Vec<_> = relevances.iter().map(|r| r.powf(destination_exp)).collect();
+    Ok(gravity_probabilities(
+        origin,
+        latitudes,
+        longitudes,
+        &dest,
+        relevances[origin].powf(origin_exp),
+        deterrence_type,
+        deterrence_arg,
+    ))
 }

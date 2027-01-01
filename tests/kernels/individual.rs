@@ -582,3 +582,40 @@ fn the_mobility_network_counts_moves_between_usable_points() {
         individual_mobility_network_presorted_impl(&lats, &lngs, &ends, false, Some(&[])).is_err()
     );
 }
+
+#[test]
+fn contiguous_distances_and_indexed_radii_preserve_empty_groups() {
+    let lat = [0., 0., 0.];
+    let lon = [0., 1., 3.];
+    let ends = [0, 3, 3];
+    let (starts, stops, jumps) = jump_lengths_presorted_impl(&lat, &lon, &ends).unwrap();
+    assert_eq!(starts, [0, 0, 2]);
+    assert_eq!(stops, [0, 2, 2]);
+    assert!((jumps[0] - 111.19508).abs() < 1e-4);
+    assert!((jumps[1] - 222.39016).abs() < 1e-4);
+    let totals = total_distance_presorted_impl(&lat, &lon, &ends).unwrap();
+    assert!((totals[1] - 333.58524).abs() < 1e-4);
+    let longest = maximum_distance_impl(&lat, &lon, &ends).unwrap();
+    assert!(longest[0].is_nan() && longest[2].is_nan());
+    assert!((longest[1] - 222.39016).abs() < 1e-4);
+    let (radii, valid) = radius_of_gyration_indexed_impl(
+        &lat,
+        &lon,
+        Some(&[2, 1, 0]),
+        &ends,
+        Some(&[true, false, true]),
+    )
+    .unwrap();
+    assert_eq!(valid, [false, true, false]);
+    assert!((radii[1] - 166.79262).abs() < 1e-4);
+}
+
+#[test]
+fn indexed_measures_check_row_masks_and_bounds() {
+    assert!(number_of_visits_indexed_impl(2, &[0, 1], &[2], Some(&[true])).is_err());
+    assert!(radius_of_gyration_indexed_impl(&[0.], &[0.], Some(&[1]), &[1], None).is_err());
+    assert!(
+        fastmob_core::measures::individual::motifs::canonical_adjacency_form(2, vec![(1, 2)])
+            .is_err()
+    );
+}

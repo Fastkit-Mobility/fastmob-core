@@ -562,6 +562,21 @@ pub fn compute_daily_motifs_presorted_joined_with_options(
     )
 }
 
+/// Canonical identifier of a directed graph anchored at node zero.
+pub fn canonical_adjacency_form(n_nodes: u32, edges: Vec<(u32, u32)>) -> Result<i64, String> {
+    if n_nodes > 6 {
+        return Err("This optimized function supports at most 6 nodes".into());
+    }
+    let mut mask = 0;
+    for (a, b) in edges {
+        if a >= n_nodes || b >= n_nodes {
+            return Err("edge endpoint outside graph".into());
+        }
+        mask |= cell_bit(n_nodes as usize, a as usize, b as usize);
+    }
+    Ok(canonical_adjacency_mask(n_nodes as usize, mask))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

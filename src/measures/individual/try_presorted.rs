@@ -54,13 +54,12 @@ fn jump_pieces(ends: &[usize]) -> Vec<Piece> {
     pieces
 }
 
-/// `true` if every value is finite. Branch-free so that it vectorizes.
 /// Calls `f` with the jumps of `piece` a block at a time, each with the position of its first one
 /// within the piece. `None` if a point is not finite or time goes backwards.
 fn for_each_block(
     latitudes: &[f64],
     longitudes: &[f64],
-    timestamps: &[i64],
+    timestamps: Option<&[i64]>,
     piece: Piece,
     mut f: impl FnMut(usize, &[f64]),
 ) -> Option<()> {
@@ -71,7 +70,7 @@ fn for_each_block(
         let rows = from - 1..to;
         if !(finite(&latitudes[rows.clone()])
             && finite(&longitudes[rows.clone()])
-            && non_decreasing(timestamps, from, to))
+            && timestamps.is_none_or(|times| non_decreasing(times, from, to)))
         {
             return None;
         }
@@ -129,9 +128,15 @@ pub fn jump_lengths_try_presorted_impl(
         rest = next;
     }
     let qualifies = work.into_par_iter().all(|(piece, out)| {
-        for_each_block(latitudes, longitudes, timestamps, piece, |at, jumps| {
-            out[at..at + jumps.len()].copy_from_slice(jumps);
-        })
+        for_each_block(
+            latitudes,
+            longitudes,
+            Some(timestamps),
+            piece,
+            |at, jumps| {
+                out[at..at + jumps.len()].copy_from_slice(jumps);
+            },
+        )
         .is_some()
     });
     Ok(qualifies.then_some((value_starts, value_ends, values)))
@@ -141,7 +146,7 @@ pub fn jump_lengths_try_presorted_impl(
 fn fold_jumps(
     latitudes: &[f64],
     longitudes: &[f64],
-    timestamps: &[i64],
+    timestamps: Option<&[i64]>,
     pieces: &[Piece],
     fold: impl Fn(f64, f64) -> f64 + Sync,
 ) -> Option<Vec<f64>> {
@@ -166,6 +171,15 @@ pub fn total_distance_try_presorted_impl(
     ends: &[usize],
 ) -> Result<Option<Vec<f64>>, String> {
     validate(latitudes, longitudes, timestamps, ends)?;
+    total_distance_checked(latitudes, longitudes, Some(timestamps), ends)
+}
+
+pub(super) fn total_distance_checked(
+    latitudes: &[f64],
+    longitudes: &[f64],
+    timestamps: Option<&[i64]>,
+    ends: &[usize],
+) -> Result<Option<Vec<f64>>, String> {
     let pieces = jump_pieces(ends);
     let Some(sums) = fold_jumps(latitudes, longitudes, timestamps, &pieces, |a, b| a + b) else {
         return Ok(None);
@@ -186,6 +200,15 @@ pub fn maximum_distance_try_presorted_impl(
     ends: &[usize],
 ) -> Result<Option<Vec<f64>>, String> {
     validate(latitudes, longitudes, timestamps, ends)?;
+    maximum_distance_checked(latitudes, longitudes, Some(timestamps), ends)
+}
+
+pub(super) fn maximum_distance_checked(
+    latitudes: &[f64],
+    longitudes: &[f64],
+    timestamps: Option<&[i64]>,
+    ends: &[usize],
+) -> Result<Option<Vec<f64>>, String> {
     let pieces = jump_pieces(ends);
     let Some(maxima) = fold_jumps(latitudes, longitudes, timestamps, &pieces, f64::max) else {
         return Ok(None);

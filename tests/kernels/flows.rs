@@ -94,9 +94,9 @@ fn rows_without_any_weight() {
         .unwrap();
         assert_eq!(matrix, vec![0.0; 25]);
     }
-    // A single row used for sampling falls back to a uniform choice.
+    // A single row used for sampling falls back to other locations only.
     let row = gravity_od_row_seq(1, &lats, &lngs, &none, &MASS, "power_law", -2.0);
-    close_all(&row, &[0.2, 0.4, 0.6, 0.8, 1.0]);
+    close_all(&row, &[0.25, 0.25, 0.5, 0.75, 1.0]);
 }
 
 #[test]
@@ -248,4 +248,39 @@ fn an_empty_gravity_matrix_is_empty() {
         "flows",
     );
     assert_eq!(matrix, Ok(Vec::new()));
+}
+
+#[test]
+fn gravity_zero_scores_agree_with_matrix_before_sampling() {
+    let lat = [0., 0.];
+    let lon = [0., 1.];
+    for (weights, rate) in [([1., 1.], 10.), ([0., 0.], 0.01)] {
+        let matrix = gravity_matrix_impl(
+            &lat,
+            &lon,
+            &weights,
+            &[1., 1.],
+            "exponential",
+            rate,
+            1.,
+            1.,
+            "singly constrained",
+            "probabilities",
+        )
+        .unwrap();
+        for origin in 0..2 {
+            let row =
+                gravity_od_row_impl(origin, &lat, &lon, &weights, "exponential", rate, 1., 1.)
+                    .unwrap();
+            assert_eq!(row, [0., 0.]);
+            assert_eq!(row, matrix[origin * 2..origin * 2 + 2]);
+            let cdf =
+                gravity_od_row_seq(origin, &lat, &lon, &weights, &weights, "exponential", rate);
+            assert_eq!(cdf, [origin as f64, 1.]);
+        }
+    }
+    assert_eq!(
+        gravity_od_row_seq(0, &[0.], &[0.], &[1.], &[1.], "power_law", -2.),
+        [1.]
+    );
 }

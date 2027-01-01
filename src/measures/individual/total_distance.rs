@@ -42,3 +42,14 @@ pub fn total_distance_indexed_impl(
 
     Ok(results)
 }
+
+/// Per-user distances for contiguous, finite coordinates.
+pub fn total_distance_presorted_impl(
+    latitudes: &[f64],
+    longitudes: &[f64],
+    ends: &[usize],
+) -> Result<Vec<f64>, String> {
+    crate::utils::validate_coord_ends(latitudes, longitudes, ends)?;
+    super::try_presorted::total_distance_checked(latitudes, longitudes, None, ends)?
+        .ok_or_else(|| "coordinates must be finite".into())
+}
