@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (unreleased)
+
+Gravity probability rows now match the zero rows of the singly constrained matrix when all scores vanish. Simulations fall back to uniform sampling among other locations when available.
+
+Restore the scalar displacement, weighted k-radius, motif canonicalization and gravity probability helpers used by Fastmob. Add checked per-user distance, radius and visit-count entry points for the Python bindings. Presorted distance kernels reuse contiguous input without allocating a row index.
+
 ## 0.4.0
 
 45 public items that the `fastmob` package did not call were removed (listed below). Several results and

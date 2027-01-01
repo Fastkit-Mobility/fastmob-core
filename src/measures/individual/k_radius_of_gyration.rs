@@ -170,6 +170,27 @@ pub fn k_radius_of_gyration_from_ends_impl<T: Timestamp>(
         .collect())
 }
 
+/// Visit-weighted radius in km for the k most frequently visited coordinates.
+pub fn k_radius_of_gyration_km(
+    coords: Vec<(f64, f64)>,
+    visit_counts: Vec<u64>,
+    k: usize,
+) -> Result<f64, String> {
+    if coords.len() != visit_counts.len() {
+        return Err("coords and visit_counts must have the same length".to_string());
+    }
+
+    if coords.is_empty() || k == 0 {
+        return Ok(0.0);
+    }
+
+    let mut pairs: Vec<((f64, f64), u64)> = coords.into_iter().zip(visit_counts).collect();
+    pairs.sort_unstable_by_key(|pair| std::cmp::Reverse(pair.1));
+    let top_k = &pairs[..k.min(pairs.len())];
+
+    Ok(weighted_radius_km(top_k))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

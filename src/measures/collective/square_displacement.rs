@@ -72,3 +72,9 @@ pub fn mean_square_displacement_indexed_impl<T: Timestamp>(
         Ok(total / count as f64)
     }
 }
+
+/// Squared great-circle distance in square kilometres.
+pub fn square_displacement_km2(lat0: f64, lng0: f64, lat_t: f64, lng_t: f64) -> f64 {
+    let d = haversine_km(lat0, lng0, lat_t, lng_t);
+    d * d
+}

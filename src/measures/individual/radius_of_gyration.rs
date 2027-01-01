@@ -105,6 +105,47 @@ const SQUARES_BLOCK: usize = 1 << 20;
 /// Rows of a block that one task computes.
 const SQUARES_CHUNK: usize = 1 << 14;
 
+/// Compute radii in group order, optionally selecting rows through an index.
+pub fn radius_of_gyration_indexed_impl(
+    lat: &[f64],
+    lon: &[f64],
+    indices: Option<&[usize]>,
+    ends: &[usize],
+    valid: Option<&[bool]>,
+) -> Result<(Vec<f64>, Vec<bool>), String> {
+    if lat.len() != lon.len() {
+        return Err("coordinate lengths differ".into());
+    }
+    if let Some(rows) = indices {
+        crate::utils::validate_indexed_ends(lat.len(), rows, ends)?
+    } else {
+        crate::utils::validate_ends(lat.len(), ends)?
+    }
+    validate_mask(valid, lat.len(), "coordinates")?;
+    Ok((0..ends.len())
+        .into_par_iter()
+        .map(|g| {
+            let start = if g == 0 { 0 } else { ends[g - 1] };
+            let rows = (start..ends[g])
+                .map(|i| indices.map_or(i, |r| r[i]))
+                .filter(|&i| is_valid_point(lat, lon, valid, i));
+            let (x, y, n) = rows.clone().fold((0., 0., 0usize), |(x, y, n), i| {
+                (x + lat[i], y + lon[i], n + 1)
+            });
+            if n == 0 {
+                return (0., false);
+            }
+            let centre = Centre::from_sums(x, y, n);
+            let sum = if indices.is_none() && n == ends[g] - start {
+                centre.sum_squared_distances(&lat[start..ends[g]], &lon[start..ends[g]])
+            } else {
+                rows.map(|i| centre.squared_distance(lat[i], lon[i])).sum()
+            };
+            ((sum / n as f64).sqrt(), true)
+        })
+        .unzip())
+}
+
 /// Radius of gyration of each user over rows in any order: `codes[row]` is the user of `row`, below
 /// `num_groups`, or `None` for a single user (`num_groups` is then 1). Returns one value per
 /// code, in code order, and whether that user has any valid point.

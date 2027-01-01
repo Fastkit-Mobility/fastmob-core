@@ -63,6 +63,13 @@ pub struct InterpolationConfig {
 }
 
 impl InterpolationConfig {
+    fn validate(&self) -> Result<(), String> {
+        if !self.sampling_rate_s.is_finite() || self.sampling_rate_s <= 0.0 {
+            return Err("sampling_rate_s must be finite and positive".into());
+        }
+        Ok(())
+    }
+
     pub fn new(
         method: InterpolationMethod,
         sampling_rate_s: f64,
@@ -419,6 +426,7 @@ pub fn interpolate_trajectory_indexed_impl<T: Timestamp>(
     valid_rows: Option<&[bool]>,
     config: &InterpolationConfig,
 ) -> InterpolationResult {
+    config.validate()?;
     validate_indexed_coord_ends(latitudes, longitudes, sorted_indices, ends)?;
     validate_times_len(latitudes, timestamps)?;
     validate_mask(valid_rows, latitudes.len(), "coordinates")?;
@@ -452,6 +460,7 @@ pub fn interpolate_trajectory_presorted_impl<T: Timestamp>(
     ends: &[usize],
     config: &InterpolationConfig,
 ) -> InterpolationResult {
+    config.validate()?;
     validate_coord_ends(latitudes, longitudes, ends)?;
     validate_times_len(latitudes, timestamps)?;
 
